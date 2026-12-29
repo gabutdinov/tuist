@@ -23,6 +23,7 @@ jobs:
           - { os: xcode-27, xcode: "27.3" }
           - { os: macos-26, xcode: "26.6" }
           - { os: macos-15, xcode: "26.3" }
+          - { os: macos-26-intel, xcode: "26.6" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
