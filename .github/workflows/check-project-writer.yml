@@ -16,7 +16,14 @@ env:
 
 jobs:
   test:
-    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: xcode-27, xcode: "27.3" }
+          - { os: macos-26, xcode: "26.6" }
+          - { os: macos-15, xcode: "26.3" }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -24,8 +31,7 @@ jobs:
           persist-credentials: false
       - name: Select Xcode
         run: |
-          version="$(cat .xcode-version)"
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_"$version"*.app | head -1)"
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_${{ matrix.xcode }}*.app | head -1)"
           xcodebuild -version && uname -m
       - uses: ./.github/actions/mise
         with:
