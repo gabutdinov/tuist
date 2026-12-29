@@ -1,0 +1,45 @@
+name: Check project writer
+
+on:
+  push:
+    branches: [ci/check-project-writer]
+
+permissions:
+  contents: read
+
+env:
+  MISE_GITHUB_TOKEN: ${{ github.token }}
+  MISE_GITHUB_ATTESTATIONS: 0
+  MISE_LOCKED: 1
+  TUIST_DEV_INSTANCE: "1"
+  TUIST_ENABLE_CACHING: "false"
+
+jobs:
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select Xcode
+        run: |
+          version="$(cat .xcode-version)"
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_"$version"*.app | head -1)"
+          xcodebuild -version && uname -m
+      - uses: ./.github/actions/mise
+        with:
+          install_args: "tuist"
+          cache: "false"
+          github_token: ${{ github.token }}
+      - name: Install dependencies
+        run: tuist install
+      - name: Generate the project
+        run: tuist generate tuist TuistGenerator TuistGeneratorTests ProjectDescription --no-open
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild test -workspace Tuist.xcworkspace -scheme Tuist-Workspace \
+            -only-testing TuistGeneratorTests/XcodeProjWriterXCProjTests \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 | tee test.log | tail -n 80
+          grep -E "✔|✘|Test run with" test.log | tail -n 30
