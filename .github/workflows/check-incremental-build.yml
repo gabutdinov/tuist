@@ -1,0 +1,57 @@
+name: Check incremental build
+
+on:
+  push:
+    branches: [ci/check-incremental-build]
+
+permissions:
+  contents: read
+
+env:
+  MISE_GITHUB_TOKEN: ${{ github.token }}
+  MISE_GITHUB_ATTESTATIONS: 0
+  MISE_LOCKED: 1
+  TUIST_DEV_INSTANCE: "1"
+  TUIST_ENABLE_CACHING: "false"
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: xcode-27, xcode: "27.3" }
+          - { os: macos-26-intel, xcode: "26.6" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_${{ matrix.xcode }}*.app | head -1)"
+          xcodebuild -version && uname -m
+      - uses: ./.github/actions/mise
+        with:
+          install_args: "tuist"
+          cache: "false"
+          github_token: ${{ github.token }}
+      - run: tuist install
+      - run: tuist generate tuist ProjectDescription --no-open
+      - name: Build tuist with the fix
+        run: &build |
+          set -o pipefail
+          xcodebuild build -workspace Tuist.xcworkspace -scheme tuist -derivedDataPath "$RUNNER_TEMP/tuist-dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 | tail -n 15
+      - name: Incremental build with the fix
+        run: bash .github/check-incremental-build.sh with-fix "$RUNNER_TEMP/tuist-dd/Build/Products/Debug/tuist"
+      - name: Restore the original writer
+        run: |
+          git checkout 6274fe6c18cafd9b3fa6535ffacf3e2822d4ef79^ -- cli/Sources/TuistGenerator/Writers/XcodeProjWriter.swift
+          git diff --cached --stat
+      - name: Build tuist without the fix
+        run: *build
+      - name: Incremental build without the fix
+        run: bash .github/check-incremental-build.sh without-fix "$RUNNER_TEMP/tuist-dd/Build/Products/Debug/tuist"
